@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Timbre</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    background: #f4f1ec; color: #222;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; text-align: center;
+  }
+  h1 { font-size: 1.6rem; margin: 0 0 6px; }
+  p.sub { margin: 0 0 28px; color: #555; }
+  #nombre {
+    width: 100%; max-width: 320px; padding: 12px 14px; font-size: 1rem;
+    border: 1px solid #ccc; border-radius: 10px; margin-bottom: 28px; text-align: center;
+  }
+  #boton {
+    width: 220px; height: 220px; border-radius: 50%; border: 0; cursor: pointer;
+    background: radial-gradient(circle at 35% 30%, #ffb347, #e8590c);
+    color: #fff; font-size: 1.4rem; font-weight: 700;
+    box-shadow: 0 10px 25px #e8590c66, inset 0 -6px 0 #0002;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    transition: transform .1s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #boton .icono { font-size: 4.2rem; line-height: 1; }
+  #boton:active { transform: scale(.95); }
+  #boton:disabled { background: #b9b2a8; box-shadow: none; cursor: default; }
+  #estado { margin-top: 28px; min-height: 3em; font-size: 1.1rem; max-width: 340px; }
+  .ok { color: #1b7f3b; }
+  .error { color: #c62828; }
+</style>
+</head>
+<body>
+  <h1>¡Hola! 👋</h1>
+  <p class="sub">Tocá el botón para avisarnos que estás en la puerta</p>
+
+  <input id="nombre" maxlength="40" placeholder="Tu nombre (opcional)" autocomplete="name">
+
+  <button id="boton"><span class="icono">🔔</span><span id="textoBoton">Tocar timbre</span></button>
+
+  <div id="estado"></div>
+
+<script>
+  // ====== CONFIGURACIÓN ======
+  // Clave del bot de Telegram (la da @BotFather)
+  const BOT_TOKEN = '9093153199:AAGu3eyCtnzrZDInZYgQkiUKb4tZcLBrnpw';
+  // Chats que reciben el aviso: tu chat con el bot, o el de un grupo familiar con el bot adentro
+  const CHATS = ['2069412636'];
+  // Cuántas veces suena el celular por cada toque, y cada cuántos segundos
+  const REPETICIONES = 20;
+  const INTERVALO = 2;
+  // Segundos de espera entre toques: lo que dura una tanda completa de avisos
+  const ESPERA = REPETICIONES * INTERVALO;
+  // ===========================
+
+  const boton = document.getElementById('boton');
+  const textoBoton = document.getElementById('textoBoton');
+  const estado = document.getElementById('estado');
+  const nombre = document.getElementById('nombre');
+
+  function bloquear(segundos) {
+    boton.disabled = true;
+    let restante = segundos;
+    textoBoton.textContent = 'Esperá ' + restante + 's';
+    const t = setInterval(() => {
+      restante--;
+      if (restante <= 0) {
+        clearInterval(t);
+        boton.disabled = false;
+        textoBoton.textContent = 'Tocar timbre';
+      } else {
+        textoBoton.textContent = 'Esperá ' + restante + 's';
+      }
+    }, 1000);
+  }
+
+  // Si tocó hace poco (aunque haya recargado la página), mantener la espera
+  let ultimo = 0;
+  try { ultimo = Number(localStorage.getItem('timbreUltimo') || 0); } catch (e) {}
+  const pasaron = Math.floor((Date.now() - ultimo) / 1000);
+  if (pasaron < ESPERA) bloquear(ESPERA - pasaron);
+
+  boton.addEventListener('click', async () => {
+    boton.disabled = true;
+    textoBoton.textContent = 'Avisando…';
+    estado.textContent = '';
+    estado.className = '';
+
+    const quien = nombre.value.trim();
+    const mensaje = quien ? quien + ' está en la puerta' : 'Hay alguien en la puerta';
+    // Manda el aviso a todos los chats. Cada aviso lleva "1 de 3", "2 de 3"... para que el iPhone no los agrupe.
+    // Formato de formulario: así el navegador no necesita permisos extra (CORS)
+    const avisar = n => Promise.all(CHATS.map(chat =>
+      fetch('https://api.telegram.org/bot' + BOT_TOKEN + '/sendMessage', {
+        method: 'POST',
+        body: new URLSearchParams({ chat_id: chat, text: '🔔 ¡Timbre! (' + n + ' de ' + REPETICIONES + ')\n' + mensaje })
+      }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); })
+    ));
+
+    try {
+      await avisar(1);
+      try { localStorage.setItem('timbreUltimo', String(Date.now())); } catch (e) {}
+      estado.className = 'ok';
+      estado.textContent = '✅ ¡Ya avisamos! Seguimos insistiendo (1 de ' + REPETICIONES + ')… No cierres esta página.';
+      bloquear(ESPERA);
+
+      // Avisos extra para que el celular suene varias veces
+      for (let i = 2; i <= REPETICIONES; i++) {
+        await new Promise(r => setTimeout(r, INTERVALO * 1000));
+        estado.textContent = '✅ ¡Ya avisamos! Seguimos insistiendo (' + i + ' de ' + REPETICIONES + ')… No cierres esta página.';
+        await avisar(i).catch(() => {});
+      }
+      estado.textContent = '✅ ¡Listo! Ya avisamos. En un momento te atendemos.';
+    } catch (e) {
+      estado.textContent = '❌ No se pudo avisar. Revisá tu conexión a internet y probá de nuevo.';
+      estado.className = 'error';
+      boton.disabled = false;
+      textoBoton.textContent = 'Tocar timbre';
+    }
+  });
+</script>
+</body>
+</html>
