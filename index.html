@@ -94,7 +94,7 @@
 
     const quien = nombre.value.trim();
     const mensaje = quien ? quien + ' está en la puerta' : 'Hay alguien en la puerta';
-    // Manda el aviso a todos los chats. Cada aviso lleva "1 de 3", "2 de 3"... para que el iPhone no los agrupe.
+    // Manda el aviso a todos los chats. Cada aviso lleva "1 de 20", "2 de 20"... para que el iPhone no los agrupe.
     // Formato de formulario: así el navegador no necesita permisos extra (CORS)
     const avisar = n => Promise.all(CHATS.map(chat =>
       fetch('https://api.telegram.org/bot' + BOT_TOKEN + '/sendMessage', {
